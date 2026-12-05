@@ -1,38 +1,60 @@
 // Data layer: the only file that knows where responses live.
-// Uses Supabase's REST API when configured, otherwise localStorage.
+// Uses Supabase when js/config.js has keys, otherwise this browser's localStorage ("demo mode").
+//
+// Both modes give the results page the same shape:
+//   [{ gender: "male", age: 24, gift: "games", n: 3 }, ...]   // n = number of answers
 (function () {
   const cfg = window.APP_CONFIG || {};
   const LOCAL_KEY = "wishlist_responses";
-  const useSupabase = Boolean(cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY);
+  const url = (cfg.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+  const key = (cfg.SUPABASE_ANON_KEY || "").trim();
+  const useSupabase = Boolean(url && key);
 
   function headers(extra) {
-    return Object.assign(
-      {
-        apikey: cfg.SUPABASE_ANON_KEY,
-        Authorization: "Bearer " + cfg.SUPABASE_ANON_KEY,
-        "Content-Type": "application/json",
-      },
-      extra || {}
-    );
+    const h = { apikey: key, "Content-Type": "application/json" };
+    // Legacy anon keys are JWTs and also go in Authorization; new publishable keys (sb_publishable_…) don't.
+    if (key.startsWith("eyJ")) h.Authorization = "Bearer " + key;
+    return Object.assign(h, extra || {});
+  }
+
+  async function explain(res, action) {
+    let detail = "";
+    try { detail = (await res.json()).message || ""; } catch {}
+    if (res.status === 401 || res.status === 403) return `Could not ${action}: the Supabase key was rejected. Check js/config.js.`;
+    if (res.status === 404 || /does not exist|schema cache/i.test(detail))
+      return `Could not ${action}: the database isn't set up yet. Run supabase/schema.sql in Supabase.`;
+    return `Could not ${action} (${res.status}${detail ? ": " + detail : ""}).`;
   }
 
   function readLocal() {
-    try {
-      return JSON.parse(localStorage.getItem(LOCAL_KEY)) || [];
-    } catch {
-      return [];
-    }
+    try { return JSON.parse(localStorage.getItem(LOCAL_KEY)) || []; } catch { return []; }
+  }
+
+  function summarize(rows) {
+    const map = new Map();
+    rows.forEach((r) => {
+      const k = r.gender + "|" + r.age + "|" + r.gift;
+      const cur = map.get(k);
+      if (cur) cur.n++;
+      else map.set(k, { gender: r.gender, age: r.age, gift: r.gift, n: 1 });
+    });
+    return [...map.values()];
   }
 
   async function submitResponse({ gender, age, gift }) {
     const row = { gender, age, gift };
     if (useSupabase) {
-      const res = await fetch(cfg.SUPABASE_URL + "/rest/v1/responses", {
-        method: "POST",
-        headers: headers({ Prefer: "return=minimal" }),
-        body: JSON.stringify(row),
-      });
-      if (!res.ok) throw new Error("Could not save your answer (" + res.status + ").");
+      let res;
+      try {
+        res = await fetch(url + "/rest/v1/responses", {
+          method: "POST",
+          headers: headers({ Prefer: "return=minimal" }),
+          body: JSON.stringify(row),
+        });
+      } catch {
+        throw new Error("Could not reach the server. Check your connection and try again.");
+      }
+      if (!res.ok) throw new Error(await explain(res, "save your answer"));
       return;
     }
     const rows = readLocal();
@@ -40,22 +62,18 @@
     localStorage.setItem(LOCAL_KEY, JSON.stringify(rows));
   }
 
-  async function fetchResponses() {
-    if (!useSupabase) return readLocal();
-    // Page through results (Supabase caps a single response at 1000 rows by default).
-    const pageSize = 1000;
-    let all = [];
-    for (let from = 0; ; from += pageSize) {
-      const res = await fetch(
-        cfg.SUPABASE_URL + "/rest/v1/responses?select=gender,age,gift,created_at&order=id",
-        { headers: headers({ Range: from + "-" + (from + pageSize - 1) }) }
-      );
-      if (!res.ok) throw new Error("Could not load results (" + res.status + ").");
-      const page = await res.json();
-      all = all.concat(page);
-      if (page.length < pageSize) break;
+  // Returns grouped counts (see shape at top of file).
+  async function fetchSummary() {
+    if (!useSupabase) return summarize(readLocal());
+    let res;
+    try {
+      res = await fetch(url + "/rest/v1/rpc/results_summary", { method: "POST", headers: headers(), body: "{}" });
+    } catch {
+      throw new Error("Could not reach the server. Check your connection and reload.");
     }
-    return all;
+    if (!res.ok) throw new Error(await explain(res, "load results"));
+    const data = await res.json();
+    return data.map((r) => ({ gender: r.gender, age: Number(r.age), gift: r.gift, n: Number(r.n) }));
   }
 
   // Demo helpers (localStorage mode only).
@@ -79,5 +97,5 @@
     localStorage.removeItem(LOCAL_KEY);
   }
 
-  window.DataStore = { useSupabase, submitResponse, fetchResponses, seedDemoData, clearDemoData };
+  window.DataStore = { useSupabase, submitResponse, fetchSummary, seedDemoData, clearDemoData };
 })();

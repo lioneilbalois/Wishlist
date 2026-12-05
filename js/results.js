@@ -35,18 +35,24 @@
     }
     return true;
   }
+  // Each row is a group: { gender, age, gift, n } where n = number of answers.
+  // Rows with a gift id that's no longer in js/gifts.js are ignored everywhere.
+  const known = (r) => Boolean(giftById(r.gift));
+  const countOf = (rows) => rows.reduce((s, r) => s + r.n, 0);
   function rankGifts(rows) {
     const counts = {};
-    rows.forEach((r) => (counts[r.gift] = (counts[r.gift] || 0) + 1));
+    rows.forEach((r) => (counts[r.gift] = (counts[r.gift] || 0) + r.n));
     return Object.entries(counts)
-      .filter(([id]) => giftById(id))
       .map(([id, n]) => ({ gift: giftById(id), n }))
       .sort((a, b) => b.n - a.n || a.gift.label.localeCompare(b.gift.label));
   }
-  function median(nums) {
-    if (!nums.length) return null;
-    const s = [...nums].sort((a, b) => a - b), m = Math.floor(s.length / 2);
-    return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
+  // Median age, weighting each age by how many answers it has.
+  function median(rows) {
+    const total = countOf(rows);
+    if (!total) return null;
+    const s = [...rows].sort((a, b) => a.age - b.age);
+    const at = (k) => { let c = 0; for (const r of s) { c += r.n; if (c > k) return r.age; } };
+    return total % 2 ? at((total - 1) / 2) : Math.round((at(total / 2 - 1) + at(total / 2)) / 2);
   }
   function groupName(gender, age) {
     const g = gender === "all" ? "everyone" : GENDERS.find((x) => x.id === gender).label.toLowerCase();
@@ -59,7 +65,7 @@
     const gender = getFilter("fg"), age = getFilter("fa");
     const rows = all.filter((r) => matches(r, gender, age));
     const ranked = rankGifts(rows);
-    const total = rows.length;
+    const total = countOf(rows);
 
     const qs = new URLSearchParams();
     if (gender !== "all") qs.set("gender", gender);
@@ -71,7 +77,7 @@
     $("stat-top").innerHTML = ranked[0]
       ? `<span aria-hidden="true">${ranked[0].gift.icon}</span> <span class="gradient-text">${esc(ranked[0].gift.label)}</span>`
       : "–";
-    const med = median(rows.map((r) => r.age));
+    const med = median(rows);
     $("stat-age").textContent = med === null ? "–" : med;
 
     $("chart-title").textContent = "Top gifts for " + groupName(gender, age);
@@ -91,13 +97,14 @@
     const body = AGE_GROUPS.map((a) => {
       const cells = GENDERS.map((g) => {
         const rows = all.filter((r) => matches(r, g.id, a.id));
+        const n = countOf(rows);
         const top = rankGifts(rows)[0];
         const active = selGender === g.id && selAge === a.id ? " active" : "";
         if (!top) return `<td class="cell empty-cell${active}"><button type="button" data-g="${g.id}" data-a="${a.id}" aria-label="${g.label}, ${a.label}: no answers yet">–</button></td>`;
         return `<td class="cell${active}"><button type="button" data-g="${g.id}" data-a="${a.id}"
-            aria-label="${g.label}, ${a.label}: top gift ${esc(top.gift.label)}, ${pct(top.n, rows.length)} of ${rows.length}">
+            aria-label="${g.label}, ${a.label}: top gift ${esc(top.gift.label)}, ${pct(top.n, n)} of ${n}">
             <span class="cell-gift">${top.gift.icon} ${esc(top.gift.label)}</span>
-            <span class="cell-meta">${pct(top.n, rows.length)} of ${rows.length}</span></button></td>`;
+            <span class="cell-meta">${pct(top.n, n)} of ${n}</span></button></td>`;
       }).join("");
       return `<tr><th scope="row">${a.label}</th>${cells}</tr>`;
     }).join("");
@@ -259,7 +266,7 @@
   // ---- Load ----
   async function load() {
     try {
-      all = await DataStore.fetchResponses();
+      all = (await DataStore.fetchSummary()).filter(known);
       $("results").hidden = false;
       $("status").hidden = all.length > 0;
       if (!all.length) $("status").innerHTML = 'No responses yet. <a href="index.html">Be the first to answer!</a>';
