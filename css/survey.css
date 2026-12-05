@@ -1,0 +1,88 @@
+/* Survey page: 3D tilting card. Shared colors, chips and buttons live in theme.css. */
+.stage {
+  min-height: calc(100vh - 60px);
+  display: flex; flex-direction: column; align-items: center;
+  padding: 2.5rem 1.25rem 4rem;
+}
+.demo-note {
+  max-width: 34rem; width: 100%; font-size: 0.8rem; color: var(--muted-fg);
+  text-align: center; margin-bottom: 1.5rem;
+}
+
+.card-wrap { position: relative; width: 100%; max-width: 34rem; perspective: 1100px; }
+.card {
+  position: relative; border: 1px solid var(--line); background: var(--card); border-radius: 1rem;
+  padding: 1.5rem; box-shadow: 0 40px 70px -35px rgba(50, 35, 150, 0.5);
+  transform-style: preserve-3d; will-change: transform;
+  animation: rise-in 0.7s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+.pane { position: relative; }
+.z-10 { transform: translateZ(10px); }
+.z-14 { transform: translateZ(14px); }
+.z-20 { transform: translateZ(20px); }
+
+.card h1 { font-size: 1.25rem; font-weight: 650; line-height: 1.25; margin: 0; letter-spacing: -0.01em; }
+.survey-head { margin-bottom: 1rem; }
+
+/* Progress */
+.progress { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem; }
+.progress .muted { margin: 0; font-size: 0.75rem; }
+.bar-bg { flex: 1; height: 6px; border-radius: 999px; background: var(--muted-bg); overflow: hidden; }
+.bar-fill {
+  height: 100%; width: 0; border-radius: 999px; background: var(--gradient);
+  transition: width 0.5s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+fieldset, .field { border: 0; padding: 0; margin: 1.25rem 0 0; min-width: 0; }
+legend, .field > label { display: block; font-size: 0.9rem; font-weight: 550; margin-bottom: 0.55rem; padding: 0; }
+
+/* Age */
+.age-row { display: flex; align-items: center; gap: 0.5rem; }
+.age-row input {
+  width: 7rem; text-align: center; font: inherit; font-size: 1.05rem; font-variant-numeric: tabular-nums;
+  padding: 0.6rem 0.75rem; border: 1px solid var(--line); border-radius: 0.75rem;
+  background: var(--input-bg); color: var(--fg); outline: none; -moz-appearance: textfield;
+  transition: box-shadow 0.15s, border-color 0.15s;
+}
+.age-row input::-webkit-outer-spin-button, .age-row input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.age-row input:focus { border-color: var(--primary); box-shadow: 0 0 0 4px color-mix(in oklab, var(--primary) 20%, transparent); }
+.step-btn {
+  width: 2.75rem; height: 2.75rem; border-radius: 999px; border: 1px solid var(--line); background: var(--input-bg);
+  color: var(--fg); font-size: 1.2rem; cursor: pointer; transition: transform 0.2s cubic-bezier(0.3, 1.8, 0.5, 1), border-color 0.15s;
+}
+.step-btn:hover { border-color: color-mix(in oklab, var(--primary) 60%, transparent); transform: translateY(-2px); }
+.step-btn:active { transform: scale(0.9); }
+.step-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.hint { font-size: 0.8rem; color: var(--muted-fg); margin: 0.45rem 0 0; min-height: 1.1rem; }
+.hint strong { color: var(--fg); font-variant-numeric: tabular-nums; }
+.hint.error { color: var(--danger); }
+
+/* Submit spinner */
+.spinner { display: none; width: 16px; height: 16px; animation: spin 0.8s linear infinite; }
+.submit-btn.sending .spinner { display: block; }
+.spinner, .thanks-badge svg, .chip .check svg { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes spin { to { rotate: 360deg; } }
+
+/* Thank-you */
+.thanks { text-align: center; padding: 1rem 0 0.25rem; animation: pop-in 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.thanks .ghost-btn { display: block; margin: 0.75rem auto 0; }
+.thanks-badge {
+  width: 4rem; height: 4rem; margin: 0 auto 1rem; border-radius: 50%; display: grid; place-items: center;
+  background: var(--gradient); color: #fff; box-shadow: 0 12px 30px -10px rgba(108, 92, 255, 0.8);
+}
+.thanks-badge svg { width: 30px; height: 30px; stroke-dasharray: 30; stroke-dashoffset: 30; animation: draw 0.5s 0.25s ease-out forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes pop-in { from { opacity: 0; scale: 0.92; } to { opacity: 1; scale: 1; } }
+.thanks .muted { font-size: 1rem; margin-bottom: 0.25rem; }
+
+@media (max-width: 480px) {
+  .stage { padding-top: 1.5rem; }
+  .card { padding: 1.25rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card, .thanks, .thanks-badge svg { animation: none; }
+  .thanks-badge svg { stroke-dashoffset: 0; }
+  .step-btn:hover, .step-btn:active { transform: none; }
+  .bar-fill { transition: none; }
+}

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Wishlist – Results</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/theme.css" />
+  <link rel="stylesheet" href="css/results.css" />
+</head>
+<body class="theme">
+  <header class="site-header">
+    <a class="brand" href="index.html"><span class="brand-badge" aria-hidden="true"><svg class="svg-icon" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg></span><span class="brand-name">Wishlist</span></a>
+    <nav>
+      <a href="index.html">Survey</a>
+      <a href="results.html" aria-current="page">Results</a>
+    </nav>
+  </header>
+
+  <main class="page">
+    <div id="demo-banner" class="demo-note" hidden>
+      Demo mode: showing answers saved in this browser only.
+      <button type="button" class="ghost-btn" id="seed-btn">Add 200 sample answers</button>
+      <button type="button" class="ghost-btn" id="clear-btn">Clear</button>
+    </div>
+
+    <header class="page-head">
+      <h1>What people <span class="gradient-text">want</span></h1>
+      <p class="muted">Pick a gender and age group to see their top gifts.</p>
+    </header>
+
+    <section class="panel filters" aria-label="Filters">
+      <div class="glow" aria-hidden="true"></div>
+      <div class="filter-row">
+        <span class="filter-label" id="fg-label">Gender</span>
+        <div class="chips sm" id="filter-gender" role="radiogroup" aria-labelledby="fg-label"></div>
+      </div>
+      <div class="filter-row">
+        <span class="filter-label" id="fa-label">Age</span>
+        <div class="chips sm" id="filter-age" role="radiogroup" aria-labelledby="fa-label"></div>
+      </div>
+      <button type="button" class="ghost-btn reset" id="reset-filters" hidden>Reset filters</button>
+    </section>
+
+    <p id="status" class="status muted">Loading results…</p>
+
+    <div id="results" hidden>
+      <div class="tiles">
+        <div class="panel tile"><div class="glow" aria-hidden="true"></div>
+          <div class="tile-label">Responses</div><div class="tile-value tabular" id="stat-count">–</div></div>
+        <div class="panel tile"><div class="glow" aria-hidden="true"></div>
+          <div class="tile-label">Most wanted</div><div class="tile-value small" id="stat-top">–</div></div>
+        <div class="panel tile"><div class="glow" aria-hidden="true"></div>
+          <div class="tile-label">Median age</div><div class="tile-value tabular" id="stat-age">–</div></div>
+      </div>
+
+      <div class="halo-wrap">
+        <div class="halo" aria-hidden="true"></div>
+        <section class="panel">
+          <div class="glow" aria-hidden="true"></div>
+          <div class="panel-head">
+            <h2 id="chart-title">Top gifts</h2>
+            <button type="button" class="ghost-btn" id="toggle-table" aria-pressed="false">Show as table</button>
+          </div>
+          <div id="donut-chart" class="donut-layout">
+            <div class="donut" id="donut">
+              <svg viewBox="0 0 260 260" aria-hidden="true"></svg>
+              <div class="donut-center" id="donut-center" aria-live="polite"></div>
+            </div>
+            <ul class="legend" id="legend" aria-label="Top gifts"></ul>
+          </div>
+          <table id="bar-table" class="data-table" hidden>
+            <thead><tr><th>Rank</th><th>Gift</th><th class="num">Votes</th><th class="num">Share</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <p class="muted" id="chart-empty" hidden>No responses for this group yet.</p>
+        </section>
+      </div>
+
+      <section class="panel">
+        <div class="glow" aria-hidden="true"></div>
+        <div class="panel-head">
+          <h2>Top gift by group</h2>
+        </div>
+        <p class="muted hint">The #1 gift for each gender and age group. Click a cell to filter the chart above.</p>
+        <div class="table-scroll">
+          <table class="matrix" id="matrix"></table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+
+  <script src="js/config.js"></script>
+  <script src="js/gifts.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/results.js"></script>
+</body>
+</html>
