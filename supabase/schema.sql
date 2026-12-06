@@ -89,6 +89,8 @@ on conflict (word) do nothing;
 --   • a whole word in the text, alone or with a common ending (s, es, er, ers, ing, in, ed, y):
 --     "idiot", "you idiots", "fucking";
 --   • the whole text once spaces and punctuation are removed: "i d i o t", "I.D.I.O.T";
+--   • inside a run of single letters, which is how people spell words out to dodge a filter:
+--     "f u c k this", "you s.h.i.t";
 --   • inside a longer word, but only for blocked words of 5+ letters ("idiotface"). Short words
 --     are not matched inside others, so "class" or "Scunthorpe"-style names aren't blocked.
 create or replace function public.is_blocked(t text)
@@ -101,9 +103,21 @@ as $$
   with x as (
     select translate(lower(coalesce(t, '')), '013457@$!', 'oieastasi') as s
   ),
+  toks as (
+    select u.tok, u.i
+    from x, unnest(array_remove(regexp_split_to_array(x.s, '[^[:alnum:]]+'), '')) with ordinality as u(tok, i)
+  ),
+  -- Consecutive one-letter words joined up: "f u c k this" gives the run "fuck".
+  runs as (
+    select string_agg(tok, '' order by i) as run
+    from (select tok, i, i - row_number() over (order by i) as grp from toks where char_length(tok) = 1) z
+    group by grp
+    having count(*) >= 2
+  ),
   parts as (
     select regexp_replace(x.s, '[^[:alnum:]]', '', 'g') as squashed,
-           array_remove(regexp_split_to_array(x.s, '[^[:alnum:]]+'), '') as tokens
+           array(select tok from toks order by i) as tokens,
+           array(select run from runs) as runs
     from x
   )
   select exists (
@@ -117,6 +131,7 @@ as $$
       and (
         exists (select 1 from unnest(p.tokens) tok where tok ~ ('^' || bw.w || '(s|es|er|ers|ing|in|ed|y)?$'))
         or p.squashed = bw.w
+        or exists (select 1 from unnest(p.runs) r where strpos(r, bw.w) > 0)
         or (char_length(bw.w) >= 5 and strpos(p.squashed, bw.w) > 0)
       )
   );
