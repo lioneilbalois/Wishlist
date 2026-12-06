@@ -2,12 +2,15 @@
   const $ = (id) => document.getElementById(id);
   const form = $("survey-form");
   const ageInput = $("age");
+  const detailInput = $("gift-detail");
+  const list = $("detail-list");
   const submitBtn = $("submit-btn");
   const card = $("card");
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const SPARK = ["#ffd166", "#ff9f6b", "#ff6b6b", "#22d3ee", "#ffffff"];
   const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
   let sending = false;
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   if (!DataStore.useSupabase) $("demo-banner").hidden = false;
 
@@ -18,6 +21,137 @@
     </label>`;
   $("gender-options").innerHTML = GENDERS.map((g) => chip("gender", g.id, g.label)).join("");
   $("gift-options").innerHTML = GIFTS.map((g) => chip("gift", g.id, g.label, g.icon)).join("");
+
+  // Reveal the "which one exactly?" box once a gift is picked, with a matching example.
+  function showDetail(giftId) {
+    const g = giftById(giftId);
+    const field = $("detail-field");
+    const wasHidden = field.hidden;
+    field.hidden = !g;
+    if (g) detailInput.placeholder = "e.g. " + g.example;
+    if (g && wasHidden && !reduce) field.animate([{ opacity: 0, translate: "0 -6px" }, { opacity: 1, translate: "0 0" }], { duration: 280, easing: "ease-out" });
+    closeList();
+  }
+
+  // ---- "Which one exactly?" suggestions ----
+  // Per gift: normalized key -> { label, n }. Starts with the starter ideas from gifts.js,
+  // then adds what people have already named (n = how many). Matching ignores case,
+  // spaces and punctuation (normalizeWish), so "h & m" finds "H&M".
+  const pool = {};
+  GIFTS.forEach((g) => {
+    pool[g.id] = new Map();
+    (GIFT_SUGGESTIONS[g.id] || []).forEach((label) => pool[g.id].set(normalizeWish(label), { label, n: 0 }));
+  });
+  // Merge in every wish people have named (loaded on start and again after each answer).
+  // A starter idea keeps its own spelling; otherwise the most used spelling is shown.
+  function loadSuggestions() {
+    return DataStore.fetchSuggestions().then((rows) => {
+      rows.forEach((r) => {
+        const k = normalizeWish(r.detail);
+        if (!k || !pool[r.gift]) return;
+        const cur = pool[r.gift].get(k);
+        pool[r.gift].set(k, { label: cur && cur.n === 0 ? cur.label : r.detail, n: r.n });
+      });
+      if (!list.hidden) openList();
+    });
+  }
+  // Count a just-submitted wish right away, so it shows even before the reload finishes.
+  function addOwnWish(gift, label) {
+    const k = normalizeWish(label);
+    if (!k || !pool[gift]) return;
+    const cur = pool[gift].get(k);
+    pool[gift].set(k, { label: cur ? cur.label : label, n: (cur ? cur.n : 0) + 1 });
+  }
+  loadSuggestions();
+
+  let shown = [], active = -1;
+  const currentGift = () => form.elements.gift.value;
+
+  function suggestionsFor(gift, text) {
+    const q = normalizeWish(text);
+    return [...(pool[gift] || new Map()).entries()]
+      .filter(([k]) => !q || k.includes(q))
+      .map(([k, v]) => ({ k, ...v, starts: !q || k.startsWith(q) }))
+      .sort((a, b) => b.starts - a.starts || b.n - a.n || a.label.localeCompare(b.label))
+      .slice(0, 8);
+  }
+
+  function openList() {
+    const q = normalizeWish(detailInput.value);
+    shown = suggestionsFor(currentGift(), detailInput.value);
+    // Nothing to offer, or the text already is the only match: keep it closed.
+    if (!shown.length || (shown.length === 1 && shown[0].k === q)) return closeList();
+    active = -1;
+    list.innerHTML = shown.map((s, i) => `
+      <li role="option" id="detail-opt-${i}" data-i="${i}" aria-selected="false">
+        <span class="s-label">${esc(s.label)}</span>${s.n ? `<span class="s-count">${s.n} ${s.n === 1 ? "wish" : "wishes"}</span>` : ""}
+      </li>`).join("");
+    list.hidden = false;
+    detailInput.setAttribute("aria-expanded", "true");
+    detailInput.removeAttribute("aria-activedescendant");
+  }
+  function closeList() {
+    list.hidden = true;
+    active = -1;
+    detailInput.setAttribute("aria-expanded", "false");
+    detailInput.removeAttribute("aria-activedescendant");
+  }
+  function setActiveOption(i) {
+    active = i;
+    list.querySelectorAll("li").forEach((li, j) => li.setAttribute("aria-selected", String(j === i)));
+    if (i < 0) return detailInput.removeAttribute("aria-activedescendant");
+    detailInput.setAttribute("aria-activedescendant", "detail-opt-" + i);
+    list.children[i].scrollIntoView({ block: "nearest" });
+  }
+  function choose(i) {
+    detailInput.value = shown[i].label;
+    clearDetailError();
+    closeList();
+  }
+  function clearDetailError() {
+    const hint = $("detail-hint");
+    if (!hint.classList.contains("error")) return;
+    hint.classList.remove("error");
+    hint.textContent = "Type to search, or pick what others asked for.";
+    detailInput.removeAttribute("aria-invalid");
+  }
+
+  detailInput.addEventListener("focus", openList);
+  detailInput.addEventListener("input", () => {
+    clearDetailError();
+    openList();
+  });
+  detailInput.addEventListener("blur", closeList);
+  detailInput.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (list.hidden) return openList();
+      const d = e.key === "ArrowDown" ? 1 : -1;
+      // Cycle through the options and back to "none" (-1, i.e. the typed text).
+      const next = active + d;
+      setActiveOption(next >= shown.length ? -1 : next < -1 ? shown.length - 1 : next);
+    } else if (e.key === "Enter" && !list.hidden && active >= 0) {
+      e.preventDefault(); // pick the suggestion instead of submitting the form
+      choose(active);
+    } else if (e.key === "Escape" && !list.hidden) {
+      e.preventDefault();
+      closeList();
+    }
+  });
+  // pointerdown + preventDefault keeps focus in the input, so blur doesn't close the list first.
+  list.addEventListener("pointerdown", (e) => e.preventDefault());
+  list.addEventListener("click", (e) => {
+    const li = e.target.closest("li[data-i]");
+    if (li) choose(Number(li.dataset.i));
+  });
+
+  // What gets saved: tidied text, using the suggestion's spelling when it matches one
+  // ("h & m" is saved as "H&M"), so the same wish is always counted together.
+  function readDetail() {
+    const text = detailInput.value.replace(/\s+/g, " ").trim().slice(0, 80);
+    const hit = pool[currentGift()] && pool[currentGift()].get(normalizeWish(text));
+    return hit ? hit.label : text;
+  }
 
   // ---- State / progress ----
   function readAge() {
@@ -74,6 +208,7 @@
 
   form.addEventListener("change", (e) => {
     if (e.target.type === "radio") burst(e.target.nextElementSibling);
+    if (e.target.name === "gift") showDetail(e.target.value);
     $("submit-error").textContent = "";
     update();
   });
@@ -100,13 +235,26 @@
     submitBtn.classList.add("sending");
     $("submit-label").textContent = "Sending";
     try {
-      await DataStore.submitResponse({ gender, age: a.age, gift });
+      const detail = readDetail();
+      await DataStore.submitResponse({ gender, age: a.age, gift, detail });
+      if (detail) addOwnWish(gift, detail);
+      loadSuggestions();
       const g = giftById(gift);
-      $("thanks-summary").textContent = `You picked ${g.icon} ${g.label}.`;
+      $("thanks-summary").textContent = `You picked ${g.icon} ${g.label}` + (detail ? `: ${detail}.` : ".");
       form.hidden = true;
       $("thanks").hidden = false;
     } catch (err) {
-      $("submit-error").textContent = (err && err.message) || "Couldn't send. Please try again.";
+      if (err && err.code === "blocked_wish") {
+        // Show it under the wish box, not the button, and put the cursor there to fix it.
+        const hint = $("detail-hint");
+        hint.textContent = err.message;
+        hint.classList.add("error");
+        detailInput.setAttribute("aria-invalid", "true");
+        detailInput.focus();
+        detailInput.select();
+      } else {
+        $("submit-error").textContent = (err && err.message) || "Couldn't send. Please try again.";
+      }
     } finally {
       sending = false;
       submitBtn.classList.remove("sending");
@@ -116,6 +264,8 @@
 
   $("again-btn").addEventListener("click", () => {
     form.reset();
+    clearDetailError();
+    showDetail(null);
     $("thanks").hidden = true;
     form.hidden = false;
     update();

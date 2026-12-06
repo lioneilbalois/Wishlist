@@ -2,7 +2,7 @@
   const $ = (id) => document.getElementById(id);
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const CHECK = '<svg class="svg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
-  let all = [];
+  let all = [], details = [];
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const pct = (n, d) => (d ? Math.round((n / d) * 100) : 0) + "%";
@@ -89,7 +89,36 @@
       .map((d, i) => `<tr><td>${i + 1}</td><td>${d.gift.icon} ${esc(d.gift.label)}</td><td class="num">${d.n}</td><td class="num">${pct(d.n, total)}</td></tr>`)
       .join("");
 
+    renderWishes(gender, age);
     renderMatrix(gender, age);
+  }
+
+  // Named wishes ("iPhone 16") for the current filter, merged ignoring case, spaces and punctuation.
+  // The label shown is the spelling most people used.
+  function renderWishes(gender, age) {
+    const map = new Map();
+    details.filter((r) => matches(r, gender, age)).forEach((r) => {
+      const k = r.gift + "|" + normalizeWish(r.detail);
+      const w = map.get(k) || { gift: giftById(r.gift), n: 0, spellings: {} };
+      w.n += r.n;
+      w.spellings[r.detail] = (w.spellings[r.detail] || 0) + r.n;
+      map.set(k, w);
+    });
+    const top = [...map.values()]
+      .map((w) => ({ ...w, label: Object.entries(w.spellings).sort((a, b) => b[1] - a[1])[0][0] }))
+      .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label))
+      .slice(0, 10);
+    const max = top.length ? top[0].n : 1;
+    $("wishes-title").textContent = "Specific wishes for " + groupName(gender, age);
+    $("wishes-empty").hidden = top.length > 0;
+    $("wishes").innerHTML = top.map((w, i) => `
+      <li style="--w:${(w.n / max) * 100}%; --i:${i}">
+        <span class="rank">${i + 1}</span>
+        <span class="wish"><span class="wish-name">${esc(w.label)}</span>
+          <span class="wish-cat"><span aria-hidden="true">${w.gift.icon}</span> ${esc(w.gift.label)}</span></span>
+        <span class="val">${w.n}<span class="sr-only"> ${w.n === 1 ? "person" : "people"}</span></span>
+        <span class="wish-bar" aria-hidden="true"></span>
+      </li>`).join("");
   }
 
   function renderMatrix(selGender, selAge) {
@@ -266,7 +295,9 @@
   // ---- Load ----
   async function load() {
     try {
-      all = (await DataStore.fetchSummary()).filter(known);
+      [all, details] = await Promise.all([DataStore.fetchSummary(), DataStore.fetchDetails()]);
+      all = all.filter(known);
+      details = details.filter(known);
       $("results").hidden = false;
       $("status").hidden = all.length > 0;
       if (!all.length) $("status").innerHTML = 'No responses yet. <a href="index.html">Be the first to answer!</a>';
